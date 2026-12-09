@@ -110,7 +110,6 @@
       return -1;
     }
 
-    // Is square s attacked by any piece of color `by`?
     attacked(s, by) {
       const f = fileOf(s), r = rankOf(s), B = this.board;
       const dir = by === 'w' ? -1 : 1; // pawns of `by` sit one rank behind the target
@@ -357,7 +356,6 @@
     }
 
     history() {
-      // Rebuild SAN for the moves played so far.
       const moves = this._history.map((u) => u.move);
       const replay = new Chess(this._startFen());
       return moves.map((m) => replay.move({ from: m.from, to: m.to, promotion: m.promotion }));
@@ -410,8 +408,8 @@
     }
   }
 
-  // Parse PGN movetext into [{ san, comment }]. Comments in {braces} attach to the move before them;
-  // a comment before the first move goes on index -1 (returned as `intro`).
+  // PGN movetext to { intro, moves: [{ san, comment }] }. A {comment} belongs to the move before it;
+  // one before the first move becomes intro.
   Chess.parsePgn = function (text) {
     const tokens = String(text).match(/\{[^}]*\}|\d+\.(\.\.)?|\S+/g) || [];
     const moves = [];

@@ -6,7 +6,6 @@
   const tabs = document.getElementById('tabs');
   const trainerEl = document.getElementById('trainer');
 
-  // ---------- small helpers
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -40,8 +39,6 @@
   };
   const icon = (n, size) => `<svg class="i" viewBox="0 0 24 24"${size ? ` style="width:${size}px;height:${size}px"` : ''} aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
-
-  // ---------- courses
   function buildCourse(raw) {
     const course = Object.assign({}, raw, { sections: [], lines: [], byId: {}, altIndex: new Map() });
     course.startSans = Chess.parsePgn(raw.moves || '').moves.map((m) => Chess.normalizeSan(m.san));
@@ -59,7 +56,7 @@
           plies.push({
             san: m.san, glyph: (mv.san.match(/[!?]+$/) || [''])[0], comment: mv.comment || '',
             color: m.color, from: m.fromSq, to: m.toSq, fenBefore, fenAfter: c.fen(),
-            num: parseInt(fenBefore.split(' ')[5], 10), check: /[+#]/.test(m.san), capture: m.san.includes('x'),
+            num: parseInt(fenBefore.split(' ')[5], 10), capture: m.san.includes('x'),
           });
         }
         const line = Object.assign({}, l, { intro, plies, section: sec, course });
@@ -77,7 +74,6 @@
       });
       course.sections.push(sec);
     });
-    // Branch point: the ply where a line parts from its closest sibling. Used for previews.
     course.lines.forEach((line) => {
       let best = 0;
       course.lines.forEach((o) => {
@@ -86,7 +82,7 @@
         while (k < line.plies.length && k < o.plies.length && line.plies[k].san === o.plies[k].san) k++;
         best = Math.max(best, k);
       });
-      line.branch = Math.min(best, line.plies.length);
+      line.branch = best;
     });
     return course;
   }
@@ -95,7 +91,6 @@
   const ALL = COURSES.flatMap((c) => c.lines);
   const LINE = Object.fromEntries(ALL.map((l) => [l.id, l]));
 
-  // ---------- storage
   const KEY = 'lines.v1';
   const DEFAULTS = { board: 'brown', coords: true, sound: true, haptics: true, speed: 'normal', newPerDay: 2, goal: 10, notes: true };
   function normalize(s) {
@@ -104,6 +99,7 @@
       v: 1,
       progress: s.progress && typeof s.progress === 'object' ? s.progress : {},
       activity: s.activity && typeof s.activity === 'object' ? s.activity : {},
+      // skipStart was dropped in v1.1; undefined keeps it out of the saved JSON.
       settings: Object.assign({}, DEFAULTS, s.settings || {}, { skipStart: undefined }),
       drill: Object.assign({ best: 0 }, s.drill || {}),
     };
@@ -118,7 +114,6 @@
   }
   const S = () => state.settings;
 
-  // ---------- spaced repetition (levels with growing intervals)
   const INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120, 240];
   const MAX_LV = INTERVALS.length - 1;
   const MASTER_LV = 5; // a 30-day interval or longer
@@ -126,10 +121,10 @@
   function status(line) {
     const p = prog(line.id);
     const t = today();
-    if (!p) return { key: 'new', text: 'New', level: -1 };
-    if (p.due <= t) return { key: 'due', text: 'Due', level: p.level };
+    if (!p) return { key: 'new', text: 'New' };
+    if (p.due <= t) return { key: 'due', text: 'Due' };
     const d = diffDays(t, p.due);
-    return { key: p.level >= MASTER_LV ? 'mastered' : 'scheduled', text: d === 1 ? 'Tomorrow' : `In ${d} days`, level: p.level };
+    return { key: p.level >= MASTER_LV ? 'mastered' : 'scheduled', text: d === 1 ? 'Tomorrow' : `In ${d} days` };
   }
   function logActivity(add) {
     const t = today();
@@ -184,7 +179,6 @@
     return out;
   }
 
-  // ---------- sound
   let actx = null, noiseBuf = null;
   function audio() {
     if (!S().sound) return null;
@@ -220,9 +214,8 @@
     bad: () => { tone(196, 0.22, 0.12, 0, 'triangle'); tone(147, 0.3, 0.1, 0.09, 'triangle'); },
     done: () => { tone(659, 0.18, 0.08); tone(880, 0.22, 0.08, 0.1); tone(1319, 0.3, 0.06, 0.2); },
   };
-  const buzz = () => { if (S().haptics && navigator.vibrate) try { navigator.vibrate([25, 40, 25]); } catch (e) { /* no-op */ } };
+  const buzz = () => { if (S().haptics && navigator.vibrate) navigator.vibrate([25, 40, 25]); };
 
-  // ---------- mini board (static)
   function miniBoard(fen, orient, last) {
     const c = new Chess(fen);
     const lastSq = last ? [last.from, last.to] : [];
@@ -239,17 +232,18 @@
     }
     return `<div class="mb" aria-hidden="true">${html}</div>`;
   }
-  function previewOf(line, ply) {
-    const k = ply === undefined ? line.branch : ply;
-    const p = line.plies[Math.max(0, Math.min(k, line.plies.length) - 1)];
-    return k <= 0 ? { fen: Chess.START_FEN } : { fen: p.fenAfter, last: p };
+  // The position where a line parts from its closest sibling, for previews.
+  function previewOf(line) {
+    if (line.branch <= 0) return { fen: Chess.START_FEN };
+    const p = line.plies[line.branch - 1];
+    return { fen: p.fenAfter, last: p };
   }
 
-  // ---------- live board
   class Board {
-    constructor(el, onMove) {
+    constructor(el, onMove, onChange) {
       this.el = el;
       this.onMove = onMove;
+      this.onChange = onChange;
       el.className = 'board';
       el.innerHTML = '<div class="coords"></div><svg class="arrows" viewBox="0 0 800 800"><defs></defs><g></g></svg>';
       this.svg = el.querySelector('svg');
@@ -284,6 +278,7 @@
       this.pieces.forEach((elm, s) => this.place(elm, s, true));
       this.renderCoords();
       this.draw();
+      this.onChange();
     }
     flip() { this.setOrientation(this.orientation === 'w' ? 'b' : 'w'); }
     renderCoords() {
@@ -344,6 +339,7 @@
         }
       }
       this.draw();
+      this.onChange();
     }
     setMovable(color) { this.movable = color; if (!color) { this.sel = -1; this.dests = []; this.draw(); } }
     setArrows(list) { this.arrows = list || []; this.drawArrows(); }
@@ -356,7 +352,6 @@
       this.el.appendChild(d);
       setTimeout(() => d.remove(), 900);
     }
-    shake() { this.el.classList.remove('shake'); void this.el.offsetWidth; this.el.classList.add('shake'); }
     draw() {
       this.el.querySelectorAll('.hl.st').forEach((n) => n.remove());
       const add = (s, cls) => {
@@ -411,7 +406,7 @@
         const again = this.sel === s;
         this.select(s);
         this.drag = { s, elm: this.pieces.get(s), x0: e.clientX, y0: e.clientY, moved: false, again };
-        try { this.el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        this.el.setPointerCapture(e.pointerId);
       } else this.select(-1);
     }
     moveEvt(e) {
@@ -460,9 +455,8 @@
     }
   }
 
-  // ---------- trainer
-  const T = { session: null, item: null, line: null, ply: 0, mistakes: 0, hints: 0, plyFails: 0, hintStage: 0, view: null, done: false, busy: false, token: 0, lineStart: 0, msg: null };
-  let board = null;
+  // Trainer state. token is bumped whenever a line starts or the trainer closes, so pending timeouts can tell they are stale.
+  const T = { session: null, item: null, line: null, ply: 0, mistakes: 0, hints: 0, plyFails: 0, hintStage: 0, view: null, done: false, busy: false, token: 0, lineStart: 0, msg: null, result: null };
   const speedMs = () => ({ fast: 250, normal: 550, slow: 1000 }[S().speed] || 550);
 
   trainerEl.innerHTML = `
@@ -473,7 +467,7 @@
     </div>
     <div class="t-prog"><i id="tProg" style="width:0"></i></div>
     <div class="t-main">
-      <div class="t-board"><div id="board"></div></div>
+      <div class="t-board"><div class="mat" id="matTop" role="img"></div><div id="board"></div><div class="mat" id="matBot" role="img"></div></div>
       <div class="t-panel">
         <div class="prompt" id="tPrompt" aria-live="polite"><span class="dot"></span><div><div id="tMain"></div><div class="sub" id="tSubP"></div></div></div>
         <div id="tBody"></div>
@@ -486,10 +480,38 @@
       <button class="ib" data-t="back" id="bBack">${icon('left')}<span>Back</span></button>
       <button class="ib" data-t="fwd" id="bFwd">${icon('right')}<span>Forward</span></button>
       <button class="ib" data-t="flip">${icon('flip')}<span>Flip</span></button>
-      <button class="ib" data-t="restart" id="bRestart">${icon('restart')}<span>Restart</span></button>
+      <button class="ib" data-t="restart">${icon('restart')}<span>Restart</span></button>
     </div>`;
   const $t = (id) => document.getElementById(id);
-  board = new Board($t('board'), (mv) => onUserMove(mv));
+  const board = new Board($t('board'), (mv) => onUserMove(mv), () => renderMaterial());
+
+  const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+  const START_COUNT = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+  const PIECE_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+
+  // Captured pieces beside each side, as chess.com shows them. The balance is counted from what is
+  // on the board, so a promotion counts too; only the trainee's row gets the +N / -N.
+  function renderMaterial() {
+    const count = { w: {}, b: {} };
+    let balance = 0;
+    for (const p of board.chess.board) {
+      if (!p || p.t === 'k') continue;
+      count[p.c][p.t] = (count[p.c][p.t] || 0) + 1;
+      balance += (p.c === 'w' ? 1 : -1) * VALUE[p.t];
+    }
+    const me = T.line.course.side;
+    const row = (el, color) => {
+      const them = color === 'w' ? 'b' : 'w';
+      const taken = 'pnbrq'.split('').map((t) => [t, Math.max(0, START_COUNT[t] - (count[them][t] || 0))]).filter(([, n]) => n);
+      const diff = color === 'w' ? balance : -balance;
+      const score = color === me && diff ? `<b class="${diff > 0 ? 'up' : 'down'}">${diff > 0 ? '+' : ''}${diff}</b>` : '';
+      el.innerHTML = taken.map(([t, n]) => `<span class="grp">${`<i class="p-${them}${t}"></i>`.repeat(n)}</span>`).join('') + score;
+      el.setAttribute('aria-label', `${sideName(color)} has taken ${taken.length ? taken.map(([t, n]) => plural(n, PIECE_NAME[t])).join(', ') : 'nothing'}` +
+        (score ? `, ${diff > 0 ? 'up' : 'down'} ${Math.abs(diff)}` : ''));
+    };
+    row($t('matBot'), board.orientation);
+    row($t('matTop'), board.orientation === 'w' ? 'b' : 'w');
+  }
 
   function openTrainer() {
     trainerEl.hidden = false;
@@ -504,9 +526,9 @@
     route();
   }
 
-  function startSession(mode, items, title) {
+  function startSession(items, title) {
     if (!items.length) { toast('Nothing to train here yet.'); return; }
-    T.session = { mode, items: items.slice(), idx: 0, title, results: [], started: Date.now(), retried: new Set(), streak: 0 };
+    T.session = { items: items.slice(), idx: 0, title, results: [], started: Date.now(), retried: new Set(), streak: 0 };
     openTrainer();
     startItem();
   }
@@ -523,7 +545,6 @@
     const L = item.line;
     board.setOrientation(L.course.side);
     board.setArrows([]);
-    // Every mode plays the whole line from move 1, opening moves included.
     board.set(Chess.START_FEN, { last: null });
     if (item.kind === 'study') { T.view = 0; T.done = true; board.setMovable(null); render(); showView(); return; }
     render();
@@ -620,7 +641,7 @@
     const graded = !['learn', 'study'].includes(T.item.kind);
     if (graded && T.plyFails === 1) T.mistakes++;
     if (T.item.kind === 'drill') {
-      revert(() => { board.setArrows([{ from: p.from, to: p.to, color: 'green' }]); endDrill(p); });
+      revert(() => { board.setArrows([{ from: p.from, to: p.to, color: 'green' }]); endDrill(); });
       setPrompt('bad', `${m.san} ends the streak`, `The line plays ${moveLabel(p)}`);
       return true;
     }
@@ -637,8 +658,7 @@
   function useHint() {
     if (!T.session || T.done || T.busy) return;
     const p = T.line.plies[T.ply];
-    if (!p || !isUserPly(p)) return;
-    if (T.item.kind === 'drill') return;
+    if (!p || !isUserPly(p) || T.item.kind === 'drill') return;
     if (T.hintStage === 0) {
       board.setHint(p.from);
       setPrompt('alt', 'Hint: move this piece', 'Tap Hint again to see the move');
@@ -755,10 +775,9 @@
     $t('tSubP').textContent = sub || '';
   }
   function renderActs() {
-    const studying = T.done;
-    $t('bHint').disabled = !T.session || T.done || (T.item && ['drill', 'study'].includes(T.item.kind));
-    $t('bBack').disabled = !studying;
-    $t('bFwd').disabled = !studying;
+    $t('bHint').disabled = T.done || ['drill', 'study'].includes(T.item.kind);
+    $t('bBack').disabled = !T.done;
+    $t('bFwd').disabled = !T.done;
   }
   function render() {
     const s = T.session, L = T.line, item = T.item;
@@ -769,7 +788,6 @@
     $t('tCount').textContent = item.kind === 'drill' ? `Streak ${s.streak}` : s.items.length > 1 ? `${s.idx + 1}/${s.items.length}` : '';
     const shown = T.view === null ? T.ply : T.view;
     $t('tProg').style.width = `${(shown / L.plies.length) * 100}%`;
-    // Move list
     const cur = shown - 1;
     $t('tMoves').innerHTML = L.plies.map((p, i) => {
       const hidden = !T.done && i >= T.ply;
@@ -779,7 +797,6 @@
     }).join('');
     const curBtn = $t('tMoves').querySelector('.cur');
     if (curBtn) curBtn.scrollIntoView({ block: 'nearest', inline: 'center' });
-    // Body: result card or the latest note
     let body = '';
     if (T.done && T.result && item.kind !== 'study' && T.view === null) body = resultCard();
     else if (T.msg && T.msg.comment) body = `<div class="comment"><span class="mv">${esc(moveLabel(T.msg))}</span>${esc(T.msg.comment)}</div>`;
@@ -829,7 +846,6 @@
     else if (e.key === 'Enter' && T.done) next();
   });
 
-  // ---------- sheets and toasts
   function sheet(html) {
     closeSheet();
     const bg = document.createElement('div');
@@ -848,7 +864,6 @@
     setTimeout(() => t.remove(), 2600);
   }
 
-  // ---------- views
   function levelBars(level) {
     let h = '<span class="lv" aria-label="Level ' + Math.max(0, level) + '">';
     for (let i = 1; i <= MAX_LV; i++) h += `<i class="${i <= level ? 'on' : ''}"></i>`;
@@ -1050,28 +1065,27 @@
         <div class="row"><span class="lbl">Restore</span><button class="btn small" data-a="import">Import</button></div>
         <div class="row"><span class="lbl">Reset all progress</span><button class="btn small" data-a="reset-all" style="color:var(--red-ink)">Reset</button></div>
       </div></section></div>
-      <p class="note" style="margin-top:18px">Lines v1.1 · Progress is saved in this browser on this device; use Backup to move it.
+      <p class="note" style="margin-top:18px">Lines v1.2 · Progress is saved in this browser on this device; use Backup to move it.
         Keyboard in the trainer: arrows step through a finished line, H hint, F flip, Enter next, Esc close. Pieces: cburnett (GPLv2+), the Lichess default set. Theory checked with Stockfish 16; notes written for this app.</p>`;
   }
 
-  // ---------- actions
   function onAction(e) {
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const a = b.dataset.a;
     const c = b.dataset.c && COURSE[b.dataset.c];
     const L = b.dataset.l && LINE[b.dataset.l];
-    if (a === 'daily') startSession('daily', dailyQueue(), 'Daily run');
-    else if (a === 'learn') startSession('learn', newLines(c).slice(0, +b.dataset.n || 3).map((line) => ({ line, kind: 'learn' })), `Learn · ${c.title}`);
+    if (a === 'daily') startSession(dailyQueue(), 'Daily run');
+    else if (a === 'learn') startSession(newLines(c).slice(0, +b.dataset.n || 3).map((line) => ({ line, kind: 'learn' })), `Learn · ${c.title}`);
     else if (a === 'practice') {
       const due = dueLines(c);
       const items = due.length ? due.map((line) => ({ line, kind: 'review' })) : c.lines.filter((l) => prog(l.id)).sort(() => Math.random() - 0.5).slice(0, 5).map((line) => ({ line, kind: 'extra' }));
-      startSession('practice', items, due.length ? `Review · ${c.title}` : `Extra practice · ${c.title}`);
-    } else if (a === 'drill') startSession('drill', [drillItem(c)], `Drill · ${c.title}`);
+      startSession(items, due.length ? `Review · ${c.title}` : `Extra practice · ${c.title}`);
+    } else if (a === 'drill') startSession([drillItem(c)], `Drill · ${c.title}`);
     else if (a === 'line') openLine(L.id);
-    else if (a === 'study') { closeSheet(); startSession('study', [{ line: L, kind: 'study' }], 'Study'); }
-    else if (a === 'learn-one') { closeSheet(); startSession('learn', [{ line: L, kind: 'learn' }], 'Learn'); }
-    else if (a === 'one') { closeSheet(); startSession('practice', [{ line: L, kind: status(L).key === 'due' ? 'review' : 'extra' }], 'Practice'); }
+    else if (a === 'study') { closeSheet(); startSession([{ line: L, kind: 'study' }], 'Study'); }
+    else if (a === 'learn-one') { closeSheet(); startSession([{ line: L, kind: 'learn' }], 'Learn'); }
+    else if (a === 'one') { closeSheet(); startSession([{ line: L, kind: status(L).key === 'due' ? 'review' : 'extra' }], 'Practice'); }
     else if (a === 'reset-line') {
       if (b.dataset.armed) { delete state.progress[L.id]; save(); closeSheet(); route(); toast('Line reset to new.'); }
       else { b.dataset.armed = '1'; b.textContent = 'Tap to confirm'; }
@@ -1090,13 +1104,10 @@
       const tx = document.getElementById('bk');
       (navigator.clipboard ? navigator.clipboard.writeText(tx.value) : Promise.reject()).then(() => toast('Backup copied.'), () => { tx.select(); toast('Select all and copy.'); });
     } else if (a === 'dl') {
-      try {
-        const blob = new Blob([document.getElementById('bk').value], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const link = Object.assign(document.createElement('a'), { href: url, download: `lines-backup-${today()}.json` });
-        document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      } catch (err) { toast('Download is blocked here. Use Copy.'); }
+      const url = URL.createObjectURL(new Blob([document.getElementById('bk').value], { type: 'application/json' }));
+      const link = Object.assign(document.createElement('a'), { href: url, download: `lines-backup-${today()}.json` });
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } else if (a === 'import') {
       const bg = sheet(`<h2>Restore a backup</h2><p class="muted">Paste a backup, or choose the file. This replaces the progress on this device.</p>
         <textarea id="im" placeholder="Paste backup JSON"></textarea><input type="file" id="imf" accept="application/json,.json" style="margin-top:10px">
@@ -1104,11 +1115,10 @@
       bg.addEventListener('click', onAction);
       bg.querySelector('#imf').addEventListener('change', (ev) => { const f = ev.target.files[0]; if (f) f.text().then((tx) => { bg.querySelector('#im').value = tx; }); });
     } else if (a === 'do-import') {
-      try {
-        const data = JSON.parse(document.getElementById('im').value);
-        if (!data || data.v !== 1 || typeof data.progress !== 'object') throw new Error('Not a Lines backup');
-        state = normalize(data); save(); applySettings(); closeSheet(); route(); toast('Backup restored.');
-      } catch (err) { toast('That is not a Lines backup.'); }
+      let data = null;
+      try { data = JSON.parse(document.getElementById('im').value); } catch (err) { /* handled below */ }
+      if (!data || data.v !== 1 || typeof data.progress !== 'object') { toast('That is not a Lines backup.'); return; }
+      state = normalize(data); save(); applySettings(); closeSheet(); route(); toast('Backup restored.');
     } else if (a === 'reset-all') {
       if (b.dataset.armed) { state = normalize({ settings: state.settings }); save(); route(); toast('All progress reset.'); }
       else { b.dataset.armed = '1'; b.textContent = 'Tap to confirm'; }
@@ -1122,16 +1132,15 @@
     board.renderCoords();
   }
 
-  // ---------- routing
   const VIEWS = { today: renderToday, courses: renderCourses, progress: renderProgress, options: renderSettings };
   function route() {
     const h = location.hash.slice(1) || 'today';
-    let tab = h;
-    if (h.startsWith('course-')) { renderCourse(h.slice(7)); tab = 'courses'; }
+    const course = h.startsWith('course-') && COURSE[h.slice(7)];
+    const tab = h.startsWith('course-') ? 'courses' : h;
+    if (h.startsWith('course-')) renderCourse(h.slice(7));
     else (VIEWS[h] || renderToday)();
     const names = { today: 'Today', courses: 'Courses', progress: 'Progress', options: 'Settings' };
-    const c = h.startsWith('course-') && COURSE[h.slice(7)];
-    document.title = `${c ? c.title : names[h] || 'Today'} · Lines`;
+    document.title = `${course ? course.title : names[h] || 'Today'} · Lines`;
     tabs.querySelectorAll('a').forEach((a) => a.setAttribute('aria-current', a.getAttribute('href') === '#' + tab ? 'page' : 'false'));
   }
   tabs.innerHTML = `<div class="in">
@@ -1143,9 +1152,11 @@
   applySettings();
   route();
 
-  // Installed app: offline support. Artifact previews have no manifest, so this is skipped there.
-  if ('serviceWorker' in navigator && document.querySelector('link[rel="manifest"]')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Only the hosted site has sw.js; the one-file build has no manifest and file:// cannot register workers.
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && document.querySelector('link[rel="manifest"]')) {
+    navigator.serviceWorker.register('sw.js');
   }
-  window.LinesApp = { state: () => state, COURSES, startSession, dailyQueue, grade };
+
+  // For tests/all_lines.e2e.py.
+  window.LinesApp = { state: () => state, COURSES, startSession };
 }
