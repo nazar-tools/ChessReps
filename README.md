@@ -6,19 +6,19 @@ Live site: https://nazar-tools.github.io/ChessReps/
 
 ## Install as an app
 
-- Android (Chrome): open the site, then menu ⋮, Install app (or Add to Home screen).
+- Android (Chrome): open the site, then the three-dot menu, Install app (or Add to Home screen).
 - iPhone (Safari): Share, Add to Home Screen.
 - Desktop (Chrome or Edge): the install icon at the right of the address bar.
 
 ## Modes
 
-- **Learn**: play each new move on an arrow, with a note after every move, then play the line once from memory.
-- **Daily run**: every line that is due, then up to N new lines (Settings). A line with mistakes gets a second try at the end of the run.
-- **Practice**: due lines of one course, or a few random learned lines when nothing is due (extra practice does not move the schedule).
-- **Drill**: random learned lines until the first mistake; best streak is kept.
-- **Study**: step through a line and its notes with Back and Forward.
+- Learn: play each new move on an arrow, with a note after every move, then play the line once from memory.
+- Daily run: every line that is due, then up to N new lines (Settings). A line with mistakes gets a second try at the end of the run.
+- Practice: due lines of one course, or a few random learned lines when nothing is due (extra practice does not move the schedule).
+- Drill: random learned lines until the first mistake; the best streak is kept.
+- Study: step through a line and its notes with Back and Forward.
 
-Every mode plays the whole line from move 1, opening moves included. Moves that belong to another line of the same course (for example 5.Qf3 in a 5.Nf3 line) are shown in amber and are not counted as mistakes.
+Every mode plays the whole line from move 1. Moves that belong to another line of the same course (5.Qf3 in a 5.Nf3 line, say) are shown in amber and are not counted as mistakes. Above and below the board the trainer shows the captured pieces and your material balance (+3, -1), as chess.com does.
 
 ## Scheduling
 

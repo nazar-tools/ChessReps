@@ -1,5 +1,5 @@
 // Offline cache for Lines. Change CACHE on every release so installed copies update.
-const CACHE = 'lines-v2';
+const CACHE = 'lines-v3';
 const PIECES = ['wp', 'wn', 'wb', 'wr', 'wq', 'wk', 'bp', 'bn', 'bb', 'br', 'bq', 'bk'].map((p) => `./src/pieces/${p}.svg`);
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './src/app.css', './src/chess.js', './src/courses/vienna-gambit.js', './src/app.js'].concat(PIECES);
