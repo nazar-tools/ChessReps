@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lines</title>
+<meta name="claude:search" content="A chess opening trainer for the browser and phone. Learn opening lines move by move on a Lichess-style board, then keep them with spaced-repetition reviews, a daily run and a drill streak mode. Ships with a Vienna Gambit course split into sections. Similar to Chessable, Chessreps or Lichess study practice.">
+<meta name="theme-color" content="#161512">
+<meta name="description" content="Learn chess openings move by move and keep them with spaced repetition. Works in the browser and installs as an app.">
+<!--PWA-->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!--/PWA-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="src/app.css">
+</head>
+<body>
+<main id="app"><p style="padding:24px;color:#aaa">Loading Lines…</p></main>
+<nav id="tabs" class="tabs" aria-label="Main"></nav>
+<div id="trainer" hidden></div>
+<script src="src/chess.js"></script>
+<script src="src/courses/vienna-gambit.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
