@@ -53,7 +53,7 @@
               6.d4 {Same plan: centre first, then Bxf4.}
               d5 {Black's best: fixes the centre and frees the c8-bishop.}
               7.Bxf4 {Pawn back. The e5-pawn takes f6 away from Black's pieces and cramps the kingside.}
-              Nge7 8.Qd2 {Connects the rooks; White can castle long and add Bd3.}
+              Nge7 8.Qd2 {Guards the f4-bishop before ...Ng6 can hit it, and clears d1 so White can castle queenside. Bd3 comes next.}
               Be6 9.Bd3 {Simple development. White has more space and an easy plan: castle, then push on the kingside.}`,
           },
           {
