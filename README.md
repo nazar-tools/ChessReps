@@ -33,35 +33,39 @@ Phones get a bottom tab bar and a full-width board. From 640px the pages widen; 
 ```
 index.html                   the page; loads the files below (no build step)
 src/chess.js                 rules engine: legal moves, SAN in and out, FEN, check, mate, draws
+src/course.js                course loading: checks each line whole, drops bad ones with a reason
+src/progress.js              saved progress: format, upgrade from older versions, backup checks
 src/courses/vienna-gambit.js course data: sections and lines as PGN with {comments}
-src/app.js, src/app.css      views, trainer, board, storage
+src/app.js, src/app.css      views, trainer, board
 src/pieces/                  cburnett piece images (GPLv2+, see LICENSE.md there)
 manifest.webmanifest, sw.js  install and offline support; icons at the root
 build.py                     optional: one self-contained file, dist/lines.html
-tests/                       perft, SAN cross-check, course legality, Stockfish check, play-through
+tests/                       see Run and test; tests/fixtures has small White and Black test courses
 ```
 
 ## Run and test
 
 ```
 python3 -m http.server 8080      # then open http://localhost:8080
-node tests/perft.test.js         # 21 perft counts on 6 standard positions
-node tests/course.test.js        # every course move legal and in canonical SAN
-python3 tests/gen_random_games.py && node tests/san.test.js   # needs python-chess
-python3 tests/all_lines.e2e.py full   # needs Playwright: plays all 21 lines (learn, recall, review), drill, alternatives
-python3 tests/engine_check.py    # needs Node + the stockfish npm package: scores every White move
+npm ci && pip install chess playwright && python3 -m playwright install chromium
+npm test                         # everything below, as CI runs it
 ```
 
-When you change a file that the app loads, change `CACHE` in sw.js so installed copies fetch the new version.
+- `npm run test:unit`: perft counts; course loading (bad lines dropped whole, per-course keys); saved progress (upgrade, backup checks); every registered course, plus the fixtures, legal, in canonical SAN and starting with the course moves.
+- `npm run test:san`: 47,528 random plies cross-checked against python-chess.
+- `npm run test:engine`: Stockfish 16 at depth 18 scores every move of the repertoire side. A move may lose at most 60 cp against the engine's best and a line may not end below -100 cp for that side; exceptions, each with a reason, are in `tests/engine_exceptions.json`. Also checks that the course and engine checks fail on bad input.
+- `npm run test:e2e`: in a real browser against a local server, plays every line (learn, recall, review, drill) for White and Black courses on phone and desktop sizes, then the regression tests: replays do not regrade, courses keep separate progress, version 1 progress upgrades intact, bad backups are refused, and the offline cache leaves other apps' caches alone.
+
+When you change a file that the app loads, bump the version in sw.js (`CACHE`) so installed copies fetch the new one.
 
 ## Adding a course
 
-Copy `src/courses/vienna-gambit.js`, change the id, title, side (`w` or `b`) and sections, and add a `<script>` line for it in index.html (and its path in sw.js). Each line is PGN movetext from move 1; `{text}` after a move is its note, and `!`/`?` glyphs are kept for display. Run `node tests/course.test.js` (pointed at the new file) to check every move.
+Copy `src/courses/vienna-gambit.js`, change the id, title, side (`w` or `b`) and sections, and add a `<script>` line for it in index.html (and its path in sw.js). Course and line ids use letters, digits and hyphens; progress is saved as `courseId/lineId`, so a line id only has to be unique within its course. Each line is PGN movetext from move 1; `{text}` after a move is its note, and `!`/`?` glyphs are kept for display. A line with an illegal move or a wrong move number is left out when the app loads, with the reason in the console. `npm run test:unit` and `npm run test:engine` check every registered course.
 
 ## Deploy
 
-GitHub Pages, branch `main`, folder `/ (root)`.
+GitHub Actions (`.github/workflows/test-and-deploy.yml`) runs `npm test` on every push and publishes the site to GitHub Pages only when all tests pass (Settings, Pages, Source: GitHub Actions). Release notes: RELEASE_NOTES.md.
 
 ## Credits
 
-Pieces: cburnett by Colin M.L. Burnett (GPLv2+), the Lichess default set. Theory from standard sources (Wikipedia "Vienna Game", 365chess C29 names), every White move checked with Stockfish 16. Notes written for this app.
+Pieces: cburnett by Colin M.L. Burnett (GPLv2+), the Lichess default set. Theory from standard sources (Wikipedia "Vienna Game", 365chess C29 names), every repertoire move checked with Stockfish 16. Notes written for this app.

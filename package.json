@@ -1,15 +1,16 @@
 {
   "name": "lines",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "private": true,
   "description": "Chess opening trainer: learn lines, spaced repetition, daily runs. Website and installable app.",
   "scripts": {
     "serve": "python3 -m http.server 8080",
     "build": "python3 build.py",
-    "test": "node tests/perft.test.js && node tests/course.test.js",
+    "test": "npm run test:unit && npm run test:san && npm run test:engine && npm run test:e2e",
+    "test:unit": "node tests/perft.test.js && node tests/loader.test.js && node tests/progress.test.js && node tests/course.test.js tests/fixtures/white.js tests/fixtures/black.js",
     "test:san": "python3 tests/gen_random_games.py && node tests/san.test.js",
-    "test:engine": "node tests/course.test.js && python3 tests/engine_check.py",
-    "test:e2e": "python3 tests/all_lines.e2e.py full"
+    "test:engine": "node tests/course.test.js tests/fixtures/white.js tests/fixtures/black.js && python3 tests/engine_check.py && node tests/checks_fail.test.js",
+    "test:e2e": "python3 tests/all_lines.e2e.py full && python3 tests/regressions.e2e.py"
   },
   "devDependencies": {
     "stockfish": "16.0.0"
