@@ -1,5 +1,5 @@
 const Chess = require('../src/chess.js');
-const games = require('/tmp/random_games.json');
+const games = require(require('path').join(require('os').tmpdir(), 'random_games.json'));
 let fail = 0, plies = 0;
 for (const g of games) {
   const c = new Chess(g.start);

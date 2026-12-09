@@ -1,4 +1,4 @@
-import chess, json, random
+import chess, json, os, random, tempfile
 random.seed(7)
 games = []
 starts = [chess.STARTING_FEN,
@@ -24,5 +24,5 @@ for g in range(600):
         plies.append({"san": san, "fen": b.fen(), "legal": all_san,
                       "mate": b.is_checkmate(), "stale": b.is_stalemate(), "insuff": b.is_insufficient_material()})
     games.append({"start": start, "plies": plies})
-json.dump(games, open("/tmp/random_games.json", "w"))
+json.dump(games, open(os.path.join(tempfile.gettempdir(), "random_games.json"), "w"))
 print(len(games), sum(len(g["plies"]) for g in games))
