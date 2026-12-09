@@ -13,7 +13,7 @@
   const parseYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
   const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
   const diffDays = (a, b) => Math.round((parseYmd(b) - parseYmd(a)) / 864e5);
-  const fenKey = (f) => f.split(' ').slice(0, 4).join(' ');
+  const fenKey = LinesCourse.fenKey;
   const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const sideName = (c) => (c === 'w' ? 'White' : 'Black');
@@ -39,87 +39,39 @@
   };
   const icon = (n, size) => `<svg class="i" viewBox="0 0 24 24"${size ? ` style="width:${size}px;height:${size}px"` : ''} aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
-  function buildCourse(raw) {
-    const course = Object.assign({}, raw, { sections: [], lines: [], byId: {}, altIndex: new Map() });
-    course.startSans = Chess.parsePgn(raw.moves || '').moves.map((m) => Chess.normalizeSan(m.san));
-    course.startPlies = course.startSans.length;
-    raw.sections.forEach((s) => {
-      const sec = Object.assign({}, s, { lines: [], course });
-      s.lines.forEach((l) => {
-        const { intro, moves } = Chess.parsePgn(l.pgn);
-        const c = new Chess();
-        const plies = [];
-        for (const mv of moves) {
-          const fenBefore = c.fen();
-          const m = c.move(mv.san);
-          if (!m) { console.error('Illegal move in line', l.id, mv.san); break; }
-          plies.push({
-            san: m.san, glyph: (mv.san.match(/[!?]+$/) || [''])[0], comment: mv.comment || '',
-            color: m.color, from: m.fromSq, to: m.toSq, fenBefore, fenAfter: c.fen(),
-            num: parseInt(fenBefore.split(' ')[5], 10), capture: m.san.includes('x'),
-          });
-        }
-        const line = Object.assign({}, l, { intro, plies, section: sec, course });
-        sec.lines.push(line);
-        course.lines.push(line);
-        course.byId[l.id] = line;
-        plies.forEach((p) => {
-          if (p.color !== course.side) return;
-          const key = fenKey(p.fenBefore);
-          if (!course.altIndex.has(key)) course.altIndex.set(key, new Map());
-          const bySan = course.altIndex.get(key);
-          if (!bySan.has(p.san)) bySan.set(p.san, []);
-          bySan.get(p.san).push(line.id);
-        });
-      });
-      course.sections.push(sec);
-    });
-    course.lines.forEach((line) => {
-      let best = 0;
-      course.lines.forEach((o) => {
-        if (o === line) return;
-        let k = 0;
-        while (k < line.plies.length && k < o.plies.length && line.plies[k].san === o.plies[k].san) k++;
-        best = Math.max(best, k);
-      });
-      line.branch = best;
-    });
-    return course;
-  }
-  const COURSES = (window.LINES_COURSES || []).map(buildCourse);
+  const COURSES = LinesCourse.buildCourses(window.LINES_COURSES || [], (msg) => console.error(`Lines course check: ${msg}`));
   const COURSE = Object.fromEntries(COURSES.map((c) => [c.id, c]));
   const ALL = COURSES.flatMap((c) => c.lines);
-  const LINE = Object.fromEntries(ALL.map((l) => [l.id, l]));
+  const LINE = Object.fromEntries(ALL.map((l) => [l.key, l]));
 
+  const { DEFAULTS, MAX_LV } = LinesProgress;
+  // The storage key predates the v2 format; keeping it means existing progress is found.
   const KEY = 'lines.v1';
-  const DEFAULTS = { board: 'brown', coords: true, sound: true, haptics: true, speed: 'normal', newPerDay: 2, goal: 10, notes: true };
-  function normalize(s) {
-    s = s && typeof s === 'object' ? s : {};
-    return {
-      v: 1,
-      progress: s.progress && typeof s.progress === 'object' ? s.progress : {},
-      activity: s.activity && typeof s.activity === 'object' ? s.activity : {},
-      // skipStart was dropped in v1.1; undefined keeps it out of the saved JSON.
-      settings: Object.assign({}, DEFAULTS, s.settings || {}, { skipStart: undefined }),
-      drill: Object.assign({ best: 0 }, s.drill || {}),
-    };
-  }
+  function stored(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function store(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function load() {
-    try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return normalize({}); }
+    const raw = stored(KEY);
+    if (raw === null) return LinesProgress.upgrade({});
+    let data;
+    try { data = JSON.parse(raw); } catch (e) {
+      store(KEY + '.unreadable', raw); // otherwise the next save would overwrite it
+      return LinesProgress.upgrade({});
+    }
+    // Keep the untouched data from before the upgrade to courseId/lineId keys.
+    if (data && data.v !== LinesProgress.VERSION && stored(KEY + '.before-v2') === null) store(KEY + '.before-v2', raw);
+    return LinesProgress.upgrade(data);
   }
   let state = load();
   let storageOk = true;
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; } catch (e) { storageOk = false; }
-  }
+  function save() { storageOk = store(KEY, JSON.stringify(state)); }
+  save();
   const S = () => state.settings;
 
   const INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120, 240];
-  const MAX_LV = INTERVALS.length - 1;
   const MASTER_LV = 5; // a 30-day interval or longer
-  const prog = (id) => state.progress[id];
+  const prog = (line) => state.progress[line.key];
   function status(line) {
-    const p = prog(line.id);
+    const p = prog(line);
     const t = today();
     if (!p) return { key: 'new', text: 'New' };
     if (p.due <= t) return { key: 'due', text: 'Due' };
@@ -136,9 +88,9 @@
     const t = today();
     const clean = mistakes === 0 && hints === 0;
     logActivity({ reps: 1, clean: clean ? 1 : 0, mistakes, sec: Math.min(sec, 900), learned: kind === 'recall' ? 1 : 0 });
-    let p = prog(line.id);
+    let p = prog(line);
     if (kind === 'extra' && p) { save(); return p; }
-    if (!p) p = state.progress[line.id] = { level: 0, due: t, reps: 0, lapses: 0, clean: 0, learned: t, last: t };
+    if (!p) p = state.progress[line.key] = { level: 0, due: t, reps: 0, lapses: 0, clean: 0, learned: t, last: t };
     if (kind === 'recall') p.level = clean ? 1 : 0;
     else if (kind === 'retry') { if (clean) p.level = Math.max(p.level, 1); }
     else if (clean) p.level = Math.min(MAX_LV, p.level + 1);
@@ -151,10 +103,10 @@
   }
   function dueLines(course) {
     const t = today();
-    return (course ? course.lines : ALL).filter((l) => prog(l.id) && prog(l.id).due <= t)
-      .sort((a, b) => prog(a.id).due.localeCompare(prog(b.id).due) || prog(a.id).level - prog(b.id).level);
+    return (course ? course.lines : ALL).filter((l) => prog(l) && prog(l).due <= t)
+      .sort((a, b) => prog(a).due.localeCompare(prog(b).due) || prog(a).level - prog(b).level);
   }
-  const newLines = (course) => (course ? course.lines : ALL).filter((l) => !prog(l.id));
+  const newLines = (course) => (course ? course.lines : ALL).filter((l) => !prog(l));
   function dailyQueue() {
     const learnedToday = (state.activity[today()] || {}).learned || 0;
     const nNew = Math.max(0, S().newPerDay - learnedToday);
@@ -533,8 +485,8 @@
     startItem();
   }
   function drillItem(course, exclude) {
-    const pool = course.lines.filter((l) => prog(l.id) && l.id !== exclude);
-    const all = pool.length ? pool : course.lines.filter((l) => prog(l.id));
+    const pool = course.lines.filter((l) => prog(l) && l.key !== exclude);
+    const all = pool.length ? pool : course.lines.filter((l) => prog(l));
     return { line: all[Math.floor(Math.random() * all.length)], kind: 'drill' };
   }
   function startItem() {
@@ -554,7 +506,7 @@
   function knownElsewhere(p) {
     const ids = T.line.course.altIndex.get(fenKey(p.fenBefore));
     const list = ids && ids.get(p.san);
-    return !!(list && list.some((id) => id !== T.line.id && prog(id)));
+    return !!(list && list.some((k) => k !== T.line.key && state.progress[k]));
   }
   function step() {
     const L = T.line;
@@ -628,7 +580,7 @@
     }, 650);
     const alt = L.course.altIndex.get(fenKey(p.fenBefore));
     const altIds = alt && alt.get(m.san);
-    if (altIds && !altIds.includes(L.id)) {
+    if (altIds && !altIds.includes(L.key)) {
       const other = LINE[altIds[0]];
       setPrompt('alt', `${m.san} is in your course, not this line`, `It's your ${other.section.title} move. This line goes another way.`);
       board.flash(m.toSq, 'hint');
@@ -686,24 +638,31 @@
     }
     if (item.kind === 'drill') {
       s.streak++;
-      state.drill.best = Math.max(state.drill.best || 0, s.streak);
+      state.drill.best[L.course.id] = Math.max(state.drill.best[L.course.id] || 0, s.streak);
       logActivity({ reps: 1, clean: 1, sec: Math.min(sec, 900) });
       save();
       setPrompt('good', `Streak ${s.streak}`, 'Next line coming');
       sfx.done();
       render();
       const tok = T.token;
-      setTimeout(() => { if (tok !== T.token) return; s.items.push(drillItem(L.course, L.id)); s.idx++; startItem(); }, 900);
+      setTimeout(() => { if (tok !== T.token) return; s.items.push(drillItem(L.course, L.key)); s.idx++; startItem(); }, 900);
       return;
     }
-    const p = grade(L, item.kind, T.mistakes, T.hints, sec);
+    // Each item moves the schedule once. A replay, or a review of a line that is no longer due
+    // (graded in another session or tab), counts as practice.
+    const before = prog(L);
+    const kind = item.graded || (item.kind === 'review' && before && before.due > today()) ? 'extra' : item.kind;
+    const p = grade(L, kind, T.mistakes, T.hints, sec);
     const clean = T.mistakes === 0 && T.hints === 0;
-    s.results.push({ id: L.id, kind: item.kind, clean, mistakes: T.mistakes, hints: T.hints });
-    if (!clean && ['review', 'recall'].includes(item.kind) && !s.retried.has(L.id)) {
-      s.retried.add(L.id);
-      s.items.push({ line: L, kind: 'retry' });
+    if (!item.graded) {
+      s.results.push({ key: L.key, kind: item.kind, clean, mistakes: T.mistakes, hints: T.hints });
+      if (!clean && ['review', 'recall'].includes(kind) && !s.retried.has(L.key)) {
+        s.retried.add(L.key);
+        s.items.push({ line: L, kind: 'retry' });
+      }
     }
-    T.result = { clean, p };
+    item.graded = true;
+    T.result = { clean, p, kind };
     if (clean) sfx.done();
     setPrompt(clean ? 'good' : 'bad', clean ? 'Perfect line' : `${plural(T.mistakes, 'mistake')}${T.hints ? `, ${plural(T.hints, 'hint')}` : ''}`, '');
     render();
@@ -711,7 +670,7 @@
   function endDrill() {
     const s = T.session;
     T.done = true;
-    T.result = { drillEnd: true, streak: s.streak, best: state.drill.best || 0 };
+    T.result = { drillEnd: true, streak: s.streak, best: state.drill.best[T.line.course.id] || 0 };
     logActivity({ reps: 1, mistakes: 1 });
     save();
     render();
@@ -747,7 +706,10 @@
     if (!T.session) return;
     const s = T.session;
     if (T.result && T.result.drillEnd) { s.streak = 0; s.items = [drillItem(T.line.course)]; s.idx = 0; startItem(); return; }
+    // Restarting before the end keeps the mistakes and hints so far: a restart cannot turn a miss into a clean run.
+    const carry = T.done ? null : { mistakes: T.mistakes, hints: T.hints };
     startItem();
+    if (carry) Object.assign(T, carry);
   }
   function showView() {
     const L = T.line;
@@ -817,7 +779,7 @@
     }
     const p = r.p;
     const when = p ? (p.due === today() ? 'again today' : diffDays(today(), p.due) === 1 ? 'tomorrow' : `in ${diffDays(today(), p.due)} days`) : '';
-    const what = T.item.kind === 'extra' ? 'Extra practice: the schedule is unchanged.' : `Level ${p.level} of ${MAX_LV} · next review ${when}${T.item.kind !== 'retry' && !r.clean && s.retried.has(T.line.id) ? '. One more try at the end of this run.' : '.'}`;
+    const what = r.kind === 'extra' ? 'Practice only: the schedule is unchanged.' : `Level ${p.level} of ${MAX_LV} · next review ${when}${T.item.kind !== 'retry' && !r.clean && s.retried.has(T.line.key) ? '. One more try at the end of this run.' : '.'}`;
     return `<div class="done"><div class="res"><span class="badge" style="background:${r.clean ? 'var(--green)' : 'var(--red)'}">${icon(r.clean ? 'check' : 'repeat')}</span><div><b>${r.clean ? 'Perfect' : 'Keep at it'}</b><div class="muted">${esc(what)}</div></div></div>
       <div class="row2"><button class="btn" data-t="restart">Replay</button><button class="btn primary" data-t="next">${last ? 'Finish' : 'Next line'}</button></div>
       <div class="note">Use Back and Forward to step through the line with its notes.</div></div>`;
@@ -876,8 +838,8 @@
     return `<span class="chip ${st.key === 'mastered' ? 'ok' : ''}">${esc(st.text)}</span>`;
   }
   function courseStats(c) {
-    const learned = c.lines.filter((l) => prog(l.id)).length;
-    const mastered = c.lines.filter((l) => prog(l.id) && prog(l.id).level >= MASTER_LV).length;
+    const learned = c.lines.filter((l) => prog(l)).length;
+    const mastered = c.lines.filter((l) => prog(l) && prog(l).level >= MASTER_LV).length;
     return { total: c.lines.length, learned, mastered, due: dueLines(c).length, fresh: c.lines.length - learned };
   }
   function progressBar(st) {
@@ -911,12 +873,14 @@
       </div>`;
     } else {
       const f = forecast(8).slice(1).find((x) => x.n);
+      const drillCourse = COURSES.find((c) => courseStats(c).learned);
+      const learnCourse = COURSES.find((c) => newLines(c).length);
       hero = `<div class="card hero" style="grid-template-columns:1fr">
         <div><div class="big" style="font-size:34px">All done for today</div>
         <div class="what">${f ? `Next reviews ${diffDays(today(), f.day) === 1 ? 'tomorrow' : 'on ' + parseYmd(f.day).toLocaleDateString(undefined, { weekday: 'long' })}: ${plural(f.n, 'line')}.` : 'Learn a line to start your schedule.'}</div>
         <div class="row2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <button class="btn" data-a="drill" data-c="${COURSES[0].id}" ${courseStats(COURSES[0]).learned ? '' : 'disabled'}>${icon('bolt', 18)} Drill</button>
-          <button class="btn primary" data-a="learn" data-n="1" data-c="${COURSES[0].id}" ${newLines().length ? '' : 'disabled'}>${icon('cap', 18)} Learn 1 more</button>
+          <button class="btn" data-a="drill" data-c="${drillCourse ? esc(drillCourse.id) : ''}" ${drillCourse ? '' : 'disabled'}>${icon('bolt', 18)} Drill</button>
+          <button class="btn primary" data-a="learn" data-n="1" data-c="${learnCourse ? esc(learnCourse.id) : ''}" ${learnCourse ? '' : 'disabled'}>${icon('cap', 18)} Learn 1 more</button>
         </div></div></div>`;
     }
     const fc = forecast(7);
@@ -970,20 +934,20 @@
       <div class="modes">
         <button class="btn primary" data-a="learn" data-c="${esc(c.id)}" ${st.fresh ? '' : 'disabled'}>${icon('cap')} Learn<small>${st.fresh} new</small></button>
         <button class="btn" data-a="practice" data-c="${esc(c.id)}" ${st.learned ? '' : 'disabled'}>${icon('repeat')} Practice<small>${st.due ? st.due + ' due' : 'all learned'}</small></button>
-        <button class="btn" data-a="drill" data-c="${esc(c.id)}" ${st.learned ? '' : 'disabled'}>${icon('bolt')} Drill<small>best ${state.drill.best || 0}</small></button>
+        <button class="btn" data-a="drill" data-c="${esc(c.id)}" ${st.learned ? '' : 'disabled'}>${icon('bolt')} Drill<small>best ${state.drill.best[c.id] || 0}</small></button>
       </div></aside>
       <div class="c-main">${c.sections.map((s) => {
-        const ss = { total: s.lines.length, learned: s.lines.filter((l) => prog(l.id)).length, mastered: s.lines.filter((l) => prog(l.id) && prog(l.id).level >= MASTER_LV).length };
+        const ss = { total: s.lines.length, learned: s.lines.filter((l) => prog(l)).length, mastered: s.lines.filter((l) => prog(l) && prog(l).level >= MASTER_LV).length };
         return `<div class="sec-h"><h2>${esc(s.title)}</h2><span class="muted num" style="font-size:13px">${ss.learned}/${ss.total}</span></div>
         <div class="card section"><header><h3><small>${esc(s.moves)}</small></h3><p>${esc(s.summary)}</p>${progressBar(ss)}</header>
-          <ul class="lines">${s.lines.map((l) => { const lv = prog(l.id) ? prog(l.id).level : 0; return `<li><button data-a="line" data-l="${esc(l.id)}">
+          <ul class="lines">${s.lines.map((l) => { const lv = prog(l) ? prog(l).level : 0; return `<li><button data-a="line" data-l="${esc(l.key)}">
             <span class="t">${esc(l.title)}<small>${l.trap ? 'Trap · ' : ''}${plural(l.plies.filter((p) => p.color === c.side).length, 'move')} to know</small></span>
-            ${prog(l.id) ? levelBars(lv) : ''}${chipFor(l)}</button></li>`; }).join('')}</ul></div>`;
+            ${prog(l) ? levelBars(lv) : ''}${chipFor(l)}</button></li>`; }).join('')}</ul></div>`;
       }).join('')}</div></div>`;
   }
-  function openLine(id) {
-    const L = LINE[id];
-    const p = prog(id);
+  function openLine(key) {
+    const L = LINE[key];
+    const p = prog(L);
     const st = status(L);
     const pv = previewOf(L);
     const book = L.plies.map((x) => `${x.color === 'w' ? `<b class="num">${x.num}.</b>` : ''}<b class="${x.color === L.course.side ? 'bm' : ''}">${esc(x.san + x.glyph)}</b>${x.comment ? ` <span class="c">${esc(x.comment)}</span>` : ''}`).join(' ');
@@ -992,17 +956,17 @@
         <div><div class="note">${esc(L.section.title)}${L.trap ? ' · Trap' : ''}</div><h2 style="margin-top:4px">${esc(L.title)}</h2><div class="muted" style="font-size:13.5px;margin-top:6px">${esc(info)}</div></div>
         ${miniBoard(pv.fen, L.course.side, pv.last)}</div>
       <div class="acts">
-        <button class="btn" data-a="study" data-l="${esc(id)}">${icon('eye', 18)} Study</button>
-        ${p ? `<button class="btn primary" data-a="one" data-l="${esc(id)}">${icon('repeat', 18)} Practice</button>` : `<button class="btn primary" data-a="learn-one" data-l="${esc(id)}">${icon('cap', 18)} Learn</button>`}
-        <button class="btn" data-a="reset-line" data-l="${esc(id)}" ${p ? '' : 'disabled'}>Reset</button>
+        <button class="btn" data-a="study" data-l="${esc(key)}">${icon('eye', 18)} Study</button>
+        ${p ? `<button class="btn primary" data-a="one" data-l="${esc(key)}">${icon('repeat', 18)} Practice</button>` : `<button class="btn primary" data-a="learn-one" data-l="${esc(key)}">${icon('cap', 18)} Learn</button>`}
+        <button class="btn" data-a="reset-line" data-l="${esc(key)}" ${p ? '' : 'disabled'}>Reset</button>
       </div>
       <div class="book">${book}</div>`);
     bg.addEventListener('click', onAction);
   }
   function renderProgress() {
     const t = today();
-    const learned = ALL.filter((l) => prog(l.id)).length;
-    const mastered = ALL.filter((l) => prog(l.id) && prog(l.id).level >= MASTER_LV).length;
+    const learned = ALL.filter((l) => prog(l)).length;
+    const mastered = ALL.filter((l) => prog(l) && prog(l).level >= MASTER_LV).length;
     const acts = Object.values(state.activity);
     const reps = acts.reduce((a, x) => a + (x.reps || 0), 0);
     const clean = acts.reduce((a, x) => a + (x.clean || 0), 0);
@@ -1018,14 +982,14 @@
       cells += `<i class="${lv}" title="${k}: ${n} lines"></i>`;
     }
     const groups = [
-      ['New', ALL.filter((l) => !prog(l.id)).length, 'var(--blue)'],
-      ['Learning', ALL.filter((l) => prog(l.id) && prog(l.id).level <= 1).length, 'var(--amber)'],
-      ['Growing', ALL.filter((l) => prog(l.id) && prog(l.id).level >= 2 && prog(l.id).level < MASTER_LV).length, '#6c9c33'],
+      ['New', ALL.filter((l) => !prog(l)).length, 'var(--blue)'],
+      ['Learning', ALL.filter((l) => prog(l) && prog(l).level <= 1).length, 'var(--amber)'],
+      ['Growing', ALL.filter((l) => prog(l) && prog(l).level >= 2 && prog(l).level < MASTER_LV).length, '#6c9c33'],
       ['Mastered', mastered, 'var(--green)'],
     ];
     const fc = forecast(14);
     const maxF = Math.max(1, ...fc.map((x) => x.n));
-    app.innerHTML = `<header class="top"><div><h1>Progress</h1><div class="sub">${streakDays()}-day streak · best drill streak ${state.drill.best || 0}</div></div></header>
+    app.innerHTML = `<header class="top"><div><h1>Progress</h1><div class="sub">${streakDays()}-day streak · best drill streak ${Math.max(0, ...Object.values(state.drill.best))}</div></div></header>
       <div class="pgrid"><div class="kpis">
         <div><b class="num">${learned}/${ALL.length}</b><span>Lines learned</span></div>
         <div><b class="num">${mastered}</b><span>Mastered (30+ day interval)</span></div>
@@ -1065,7 +1029,7 @@
         <div class="row"><span class="lbl">Restore</span><button class="btn small" data-a="import">Import</button></div>
         <div class="row"><span class="lbl">Reset all progress</span><button class="btn small" data-a="reset-all" style="color:var(--red-ink)">Reset</button></div>
       </div></section></div>
-      <p class="note" style="margin-top:18px">Lines v1.2 · Progress is saved in this browser on this device; use Backup to move it.
+      <p class="note" style="margin-top:18px">Lines v1.3 · Progress is saved in this browser on this device; use Backup to move it.
         Keyboard in the trainer: arrows step through a finished line, H hint, F flip, Enter next, Esc close. Pieces: cburnett (GPLv2+), the Lichess default set. Theory checked with Stockfish 16; notes written for this app.</p>`;
   }
 
@@ -1079,15 +1043,15 @@
     else if (a === 'learn') startSession(newLines(c).slice(0, +b.dataset.n || 3).map((line) => ({ line, kind: 'learn' })), `Learn · ${c.title}`);
     else if (a === 'practice') {
       const due = dueLines(c);
-      const items = due.length ? due.map((line) => ({ line, kind: 'review' })) : c.lines.filter((l) => prog(l.id)).sort(() => Math.random() - 0.5).slice(0, 5).map((line) => ({ line, kind: 'extra' }));
+      const items = due.length ? due.map((line) => ({ line, kind: 'review' })) : c.lines.filter((l) => prog(l)).sort(() => Math.random() - 0.5).slice(0, 5).map((line) => ({ line, kind: 'extra' }));
       startSession(items, due.length ? `Review · ${c.title}` : `Extra practice · ${c.title}`);
     } else if (a === 'drill') startSession([drillItem(c)], `Drill · ${c.title}`);
-    else if (a === 'line') openLine(L.id);
+    else if (a === 'line') openLine(L.key);
     else if (a === 'study') { closeSheet(); startSession([{ line: L, kind: 'study' }], 'Study'); }
     else if (a === 'learn-one') { closeSheet(); startSession([{ line: L, kind: 'learn' }], 'Learn'); }
     else if (a === 'one') { closeSheet(); startSession([{ line: L, kind: status(L).key === 'due' ? 'review' : 'extra' }], 'Practice'); }
     else if (a === 'reset-line') {
-      if (b.dataset.armed) { delete state.progress[L.id]; save(); closeSheet(); route(); toast('Line reset to new.'); }
+      if (b.dataset.armed) { delete state.progress[L.key]; save(); closeSheet(); route(); toast('Line reset to new.'); }
       else { b.dataset.armed = '1'; b.textContent = 'Tap to confirm'; }
     } else if (a === 'set') {
       const k = b.dataset.k;
@@ -1115,12 +1079,11 @@
       bg.addEventListener('click', onAction);
       bg.querySelector('#imf').addEventListener('change', (ev) => { const f = ev.target.files[0]; if (f) f.text().then((tx) => { bg.querySelector('#im').value = tx; }); });
     } else if (a === 'do-import') {
-      let data = null;
-      try { data = JSON.parse(document.getElementById('im').value); } catch (err) { /* handled below */ }
-      if (!data || data.v !== 1 || typeof data.progress !== 'object') { toast('That is not a Lines backup.'); return; }
-      state = normalize(data); save(); applySettings(); closeSheet(); route(); toast('Backup restored.');
+      const { state: restored, error } = LinesProgress.readBackup(document.getElementById('im').value);
+      if (error) { toast(`Not restored: ${error}. Your progress is unchanged.`); return; }
+      state = restored; save(); applySettings(); closeSheet(); route(); toast('Backup restored.');
     } else if (a === 'reset-all') {
-      if (b.dataset.armed) { state = normalize({ settings: state.settings }); save(); route(); toast('All progress reset.'); }
+      if (b.dataset.armed) { state = LinesProgress.upgrade({ v: LinesProgress.VERSION, settings: state.settings }); save(); route(); toast('All progress reset.'); }
       else { b.dataset.armed = '1'; b.textContent = 'Tap to confirm'; }
     } else if (a === 'close-sheet') closeSheet();
   }
@@ -1158,5 +1121,5 @@
   }
 
   // For tests/all_lines.e2e.py.
-  window.LinesApp = { state: () => state, COURSES, startSession };
+  window.LinesApp = { state: () => state, COURSES, startSession, orientation: () => board.orientation };
 }

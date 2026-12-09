@@ -408,23 +408,24 @@
     }
   }
 
-  // PGN movetext to { intro, moves: [{ san, comment }] }. A {comment} belongs to the move before it;
-  // one before the first move becomes intro.
+  // PGN movetext to { intro, moves: [{ san, comment, num, black }] }. A {comment} belongs to the move before it;
+  // one before the first move becomes intro. num and black are set when a move number precedes the move.
   Chess.parsePgn = function (text) {
     const tokens = String(text).match(/\{[^}]*\}|\d+\.(\.\.)?|\S+/g) || [];
     const moves = [];
     let intro = '';
+    let num = null;
     for (const tok of tokens) {
       if (tok[0] === '{') {
         const c = tok.slice(1, -1).trim();
         if (moves.length) moves[moves.length - 1].comment = (moves[moves.length - 1].comment ? moves[moves.length - 1].comment + ' ' : '') + c;
         else intro = c;
-      } else if (/^\d+\.(\.\.)?$/.test(tok) || /^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
-        continue;
-      } else {
-        // Allow "1.e4" written without a space.
-        const san = tok.replace(/^\d+\.(\.\.)?/, '');
-        if (san) moves.push({ san });
+      } else if (/^\d+\.(\.\.)?$/.test(tok)) {
+        num = tok;
+      } else if (!/^(1-0|0-1|1\/2-1\/2|\*)$/.test(tok)) {
+        // A move number written before a move is kept so callers can check it.
+        moves.push(num ? { san: tok, num: parseInt(num, 10), black: num.endsWith('...') } : { san: tok });
+        num = null;
       }
     }
     return { intro, moves };
