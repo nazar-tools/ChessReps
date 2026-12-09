@@ -1,9 +1,10 @@
 """Play every course line through the real app: learn, recall from memory, review, drill.
 Checks that every run starts at move 1, every move is accepted, and every line ends Perfect."""
-import json, sys, time
+import sys, time
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-URL = 'file:///home/claude/lines/index.html'
+URL = (Path(__file__).resolve().parent.parent / 'index.html').as_uri()
 errors = []
 
 def center(page, sq, orient):
@@ -27,7 +28,7 @@ def prompt(page):
       title: document.getElementById('tTitle').textContent, hidden: document.getElementById('trainer').hidden})""")
 
 def play(page, plies, side='w', drag=False, max_s=40, accept_bad=False):
-    """Play the user's moves of a line until it completes. Returns (first_user_prompt_ply, user_moves_made)."""
+    """Play the user's moves until the line ends. Returns (ply of the first prompt, moves made, last prompt)."""
     first = None; made = 0; t0 = time.time(); last_n = -1
     while time.time() - t0 < max_s:
         st = prompt(page)
@@ -55,12 +56,12 @@ with sync_playwright() as p:
         page.evaluate("() => { const s = window.LinesApp.state(); s.settings.speed = 'fast'; s.settings.sound = false; }")
         lines = page.evaluate("""() => window.LinesApp.COURSES[0].lines.map(l => ({id: l.id, side: l.course.side,
             plies: l.plies.map(p => ({color: p.color, uci: p.from + p.to, san: p.san}))}))""")
-        # Only a subset on desktop to keep it quick; all lines on phone.
+        # Every fifth line, or every line on phone with `full`.
         full = len(sys.argv) > 1 and sys.argv[1] == 'full'
         todo = lines if (label == 'phone' and full) else lines[::5]
         for i, L in enumerate(todo):
             idx = [x['id'] for x in lines].index(L['id'])
-            page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession('learn', [{{ line: c.lines[{idx}], kind: 'learn' }}], 'Test'); }}""")
+            page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession([{{ line: c.lines[{idx}], kind: 'learn' }}], 'Test'); }}""")
             f1, m1, st = play(page, L['plies'], drag=(i % 2 == 0))
             assert 'Learned' in page.locator('#tBody').inner_text(), (L['id'], 'learn did not finish')
             page.click('#tBody [data-t=next]'); page.wait_for_timeout(150)
@@ -71,7 +72,7 @@ with sync_playwright() as p:
             page.click('#trainer [data-t=close]'); page.wait_for_timeout(100)
             # Review from move 1 (force due today)
             page.evaluate(f"""() => {{ const s = window.LinesApp.state(); const t = new Date(); const k = t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); s.progress['{L['id']}'].due = k; }}""")
-            page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession('practice', [{{ line: c.lines[{idx}], kind: 'review' }}], 'Test'); }}""")
+            page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession([{{ line: c.lines[{idx}], kind: 'review' }}], 'Test'); }}""")
             f3, m3, st = play(page, L['plies'])
             body = page.locator('#tBody').inner_text()
             assert 'Perfect' in body and f3 == 0, (L['id'], 'review', f3, body)
@@ -82,7 +83,7 @@ with sync_playwright() as p:
             assert m1 == m2 == m3 == want, (L['id'], m1, m2, m3, want)
             results[(label, L['id'])] = want
         # Drill: 6 lines in a row, each from move 1
-        page.evaluate("() => { const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession('drill', [{ line: c.lines[0], kind: 'drill' }], 'Drill'); }")
+        page.evaluate("() => { const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession([{ line: c.lines[0], kind: 'drill' }], 'Drill'); }")
         for k in range(6):
             page.wait_for_timeout(200)
             title = prompt(page)['title']
@@ -96,7 +97,7 @@ with sync_playwright() as p:
         page.click('#trainer [data-t=close]')
         # Alternative move (repertoire) and a real mistake, in the Breyer line on review
         idx = [x['id'] for x in lines].index('main-breyer')
-        page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession('practice', [{{ line: c.lines[{idx}], kind: 'extra' }}], 'Test'); }}""")
+        page.evaluate(f"""() => {{ const c = window.LinesApp.COURSES[0]; window.LinesApp.startSession([{{ line: c.lines[{idx}], kind: 'extra' }}], 'Test'); }}""")
         L = lines[idx]
         # play until 5th move (ply index 8), then try Qf3 (alternative) and a3 (mistake)
         while True:
