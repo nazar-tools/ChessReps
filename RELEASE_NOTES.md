@@ -42,7 +42,7 @@ CR-10 (P2) Concentrated logic: addressed with two small extractions only.
 - [x] Course validation, backup upgrade and White/Black fixture tests pass; malformed data is refused safely.
 - [x] Perft, SAN cross-check and course tests pass; Learn, Daily run and Review, Practice, Drill and Study pass the browser tests.
 - [x] Browser tests run from any checkout path; offline use and other apps' caches are tested.
-- [x] `.github/workflows/test-and-deploy.yml` runs `npm test` on every push; Pages is published from that workflow only after the tests pass.
+- [x] `.github/workflows/test-and-deploy.yml` runs `npm test` on every push; Pages is published from that workflow only after the tests pass (first run below).
 - [x] Existing progress is copied (`lines.v1.before-v2`) before the upgrade and checked after it by `upgrade_from_v1`. The browser pane used for release checks had no saved progress on the live site.
 - [x] Annotation corrected; dispositions and test results recorded here.
 
@@ -69,3 +69,10 @@ browser errors: none
 ```
 
 Fixes undone one at a time make their tests fail: replay grading (CR-01), the old cache cleanup (CR-04) and the old import check (CR-06).
+
+### Release verification (2026-12-15)
+
+- GitHub Actions, Test and deploy run 1 on commit 1e5e7b8 (https://github.com/nazar-tools/ChessReps/actions/runs/48432025137): test job 12m 30s and deploy job 14s, both passed. The test log has the same results as the local run above, including `ERRORS: []` for both browser suites.
+- The live site (https://nazar-tools.github.io/ChessReps/) serves 1.3: `src/course.js` and `src/progress.js` are there and the app reports Lines v1.3.
+- In Chrome the service worker registered and controls the page, and `chessreps-v5` holds all 24 app files. The origin's other caches, including `fitlog-v82` from another app on nazar-tools.github.io, were left alone; before this release the worker would have deleted them.
+- The browser pane in the Claude desktop app refuses to fetch the worker script ("an unknown error occurred"), although the file is served as `application/javascript` with status 200. Check offline behaviour in a normal browser, not there.
