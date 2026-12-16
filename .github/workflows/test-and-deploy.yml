@@ -31,6 +31,15 @@ jobs:
       - run: pip install chess playwright
       - run: python -m playwright install --with-deps chromium
       - run: npm test
+      # The site is packed here rather than in the deploy job, so the deploy job (or a re-run of it)
+      # always finds exactly one github-pages artifact.
+      - name: Collect the site files
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir _site
+          cp -r index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png src _site/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
 
   deploy:
     needs: test
@@ -43,12 +52,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Collect the site files
-        run: |
-          mkdir _site
-          cp -r index.html manifest.webmanifest sw.js icon.svg icon-192.png icon-512.png src _site/
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
       - id: deployment
         uses: actions/deploy-pages@v4
