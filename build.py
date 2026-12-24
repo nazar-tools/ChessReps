@@ -11,7 +11,7 @@ import re
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # Claude artifact pages want a short description of the page for search.
 SEARCH = ('A chess opening trainer for the browser and phone. Learn opening lines move by move on a Lichess-style board, '
-          'then keep them with spaced-repetition reviews, a daily run and a drill streak mode. Ships with a Vienna Gambit '
+          'then keep them with spaced-repetition reviews, a daily run and a drill streak mode. Ships with a Vienna Game and Gambit '
           'course split into sections. Similar to Chessable, Chessreps or Lichess study practice.')
 
 
