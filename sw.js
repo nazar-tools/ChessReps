@@ -2,7 +2,7 @@
 // Other apps are served from the same origin (nazar-tools.github.io), so this worker only
 // reads and deletes its own caches.
 const PREFIX = 'chessreps-';
-const CACHE = PREFIX + 'v6';
+const CACHE = PREFIX + 'v7';
 const OLD_NAME = /^lines-v\d+$/; // used before the prefix
 const owned = (name) => name.startsWith(PREFIX) || OLD_NAME.test(name);
 const PIECES = ['wp', 'wn', 'wb', 'wr', 'wq', 'wk', 'bp', 'bn', 'bb', 'br', 'bq', 'bk'].map((p) => `./src/pieces/${p}.svg`);
