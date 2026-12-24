@@ -123,7 +123,7 @@ def courses_apart(browser):
     every = {x['key']: x for x in lines(page)}
     W, B = every['fixture-white/line-a'], every['fixture-black/line-a']
     vienna_titles = [x['title'] for x in every.values() if x['course'] == 'vienna-gambit']
-    check(len(vienna_titles) == 21)
+    check(len(vienna_titles) == 48)
 
     learn(page, W)
     check(progress(page, W['key'])['level'] == 1 and progress(page, B['key']) is None, 'same local id shared progress')
@@ -277,7 +277,7 @@ def offline_cache(browser):
     page.wait_for_function('() => window.LinesApp')
     check(page.locator('h1').inner_text() == 'Today', 'offline load')
     page.goto(url + '#course-vienna-gambit')
-    check(page.locator('[data-a=line]').count() == 21, 'offline course page')
+    check(page.locator('[data-a=line]').count() == 48, 'offline course page')
     check(sorted(page.evaluate('() => caches.keys()')) == sorted(['other-app-v1', current]), 'caches after offline use')
     ctx.close()
     print(f'CR-04 only old ChessReps caches removed ({current} kept, other-app-v1 untouched); works offline')
