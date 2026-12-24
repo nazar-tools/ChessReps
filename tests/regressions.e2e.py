@@ -1,5 +1,6 @@
 """Browser regression tests for the Revision 1 review: replay grading (CR-01), per-course progress
-and the version 1 upgrade (CR-02, CR-05), backup import (CR-06) and the offline cache (CR-04).
+and the version 1 upgrade (CR-02, CR-05), backup import (CR-06), the offline cache (CR-04), and the
+result card buttons on short phone screens.
 Usage: python3 tests/regressions.e2e.py [test name ...]"""
 import json
 import re
@@ -282,7 +283,57 @@ def offline_cache(browser):
     print(f'CR-04 only old ChessReps caches removed ({current} kept, other-app-v1 untouched); works offline')
 
 
-TESTS = [replay_grading, courses_apart, upgrade_from_v1, backup_import, offline_cache]
+def reachable(page, sel):
+    """True when a finger tap at the element's centre lands on it, with no scrolling by the test."""
+    return page.evaluate("""(sel) => { const el = [...document.querySelectorAll(sel)].pop(); const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit); }""", sel)
+
+
+def tap(page, sel):
+    box = page.locator(sel).last.bounding_box()
+    page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    page.wait_for_timeout(150)
+
+
+def result_buttons(browser):
+    # Playwright's click scrolls hidden elements into view by itself, so these checks tap by position instead.
+    big_text = '#trainer .t-panel { zoom: 1.35 }'
+    for vp, style in (({'width': 360, 'height': 640}, None), (PHONE, big_text), ({'width': 412, 'height': 700}, big_text)):
+        ctx, page = open_app(browser, url, viewport=vp, errors=errors)
+        if style:
+            page.add_style_tag(content=style)
+        L = next(x for x in lines(page) if x['key'] == 'vienna-gambit/main-kaufmann')
+        start(page, L['key'], 'learn')
+        play(page, L)
+        check(reachable(page, '#tBody [data-t=next]'), 'Play from memory hidden', vp, style)
+        tap(page, '#tBody [data-t=next]')
+        check('Learned' not in body(page), 'Play from memory did not start', vp)
+        play(page, L)
+        close_trainer(page)
+
+        make_due(page, L['key'], level=3)
+        start(page, L['key'], 'review')
+        play(page, L, wrong={0: 'a2a3', 2: 'a2a3', 4: 'h2h3'})
+        check('3 mistakes' in prompt(page)['txt'], 'expected three mistakes', prompt(page))
+        check(reachable(page, '#tBody [data-t=next]'), 'Next line hidden', vp, style)
+        check(reachable(page, '#tBody [data-t=restart]'), 'Replay hidden', vp, style)
+        panel = page.locator('#trainer .t-panel')
+        box = panel.bounding_box()
+        page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        page.mouse.wheel(0, -2000)
+        page.wait_for_timeout(200)
+        check(reachable(page, '#tBody .done .res b'), 'result title out of reach after scrolling up', vp, style)
+        page.mouse.wheel(0, 2000)
+        page.wait_for_timeout(200)
+        tap(page, '#tBody [data-t=next]')
+        check(page.locator('#tCount').inner_text() == '2/2', 'Next line did not open the retry', vp)
+        close_trainer(page)
+        ctx.close()
+    print('Result card buttons can be tapped on a 360x640 screen and with large text; the card scrolls')
+
+
+TESTS = [replay_grading, courses_apart, upgrade_from_v1, backup_import, offline_cache, result_buttons]
 chosen = [t for t in TESTS if not sys.argv[1:] or t.__name__ in sys.argv[1:]]
 with sync_playwright() as p:
     browser = p.chromium.launch()
