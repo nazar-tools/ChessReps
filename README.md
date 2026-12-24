@@ -1,6 +1,6 @@
 # Lines
 
-A chess opening trainer that runs as a website and installs as an app on phone or desktop: learn lines move by move, then keep them with spaced repetition and a daily run. Ships with a Vienna Gambit course (21 lines in 6 sections). Works offline once installed, no account; progress stays in the browser (Settings, Backup moves it between devices).
+A chess opening trainer that runs as a website and installs as an app on phone or desktop: learn lines move by move, then keep them with spaced repetition and a daily run. Ships with a Vienna Game and Gambit course (48 lines in 9 sections). Works offline once installed, no account; progress stays in the browser (Settings, Backup moves it between devices).
 
 Live site: https://nazar-tools.github.io/ChessReps/
 
@@ -68,4 +68,4 @@ GitHub Actions (`.github/workflows/test-and-deploy.yml`) runs `npm test` on ever
 
 ## Credits
 
-Pieces: cburnett by Colin M.L. Burnett (GPLv2+), the Lichess default set. Theory from standard sources (Wikipedia "Vienna Game", 365chess C29 names), every repertoire move checked with Stockfish 16. Notes written for this app.
+Pieces: cburnett by Colin M.L. Burnett (GPLv2+), the Lichess default set. Theory from standard sources (the Lichess masters database, Wikipedia "Vienna Game", 365chess C25-C29 names), every repertoire move checked with Stockfish 16. Notes written for this app.
