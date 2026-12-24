@@ -1032,7 +1032,7 @@
         <div class="row"><span class="lbl">Restore</span><button class="btn small" data-a="import">Import</button></div>
         <div class="row"><span class="lbl">Reset all progress</span><button class="btn small" data-a="reset-all" style="color:var(--red-ink)">Reset</button></div>
       </div></section></div>
-      <p class="note" style="margin-top:18px">Lines v1.3.1 · Progress is saved in this browser on this device; use Backup to move it.
+      <p class="note" style="margin-top:18px">Lines v1.4 · Progress is saved in this browser on this device; use Backup to move it.
         Keyboard in the trainer: arrows step through a finished line, H hint, F flip, Enter next, Esc close. Pieces: cburnett (GPLv2+), the Lichess default set. Theory checked with Stockfish 16; notes written for this app.</p>`;
   }
 
