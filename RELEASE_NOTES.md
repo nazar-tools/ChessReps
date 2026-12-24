@@ -1,5 +1,20 @@
 # Release notes
 
+## 1.4.0 (2026-12-24): Vienna Game and Gambit
+
+The Vienna course grows from 21 to 48 lines and now starts at 1.e4 e5 2.Nc3. It is renamed Vienna Game and Gambit; its id stays `vienna-gambit`, so saved progress carries over, and none of the 21 existing lines changed.
+
+New sections:
+- 2...Nc6 3.Bc4 (9 lines). After 3...Nf6 4.d3: 4...Na5 5.Bb3, 4...Bb4 5.Ne2, and 4...Bc5 5.f4 against 5...d6 6.Nf3 Bg4 (7.Na4), 6...a6 (7.f5) and 5...exf4. After 3...Bc5 the sharp 4.Qg4, against 4...g6, 4...Kf8, 4...Nd4 and 4...Qf6.
+- 2...Bc5 3.Bc4 (3 lines): 3...Nf6 4.d3 c6, 4...d6 5.Na4, and 3...d6 4.Na4.
+- Rare second moves (4 lines): 2...d6 3.Nf3 into the Philidor (4...Nbd7 and 4...exd4), 2...Bb4 3.Nf3, 2...c6 3.d4.
+
+Added to the gambit sections: 5...g5 and 5...d5 in the Accepted lines; the Breyer replies 6...f5, 6...Ng5 and 7...O-O; 3...d6 4.Nf3 Nbd7; 3...Bb4. New traps: 4...Ng4? 5.Qxg4, 3...Bb4 4.fxe5 Nxe4? 5.Nxe4, 4.Qg4 Nf6? 5.Qxg7 Rg8?? 6.Qxf7#, and 4.Qg4 Qf6 5.Nd5 Qxf2+ 6.Kd1 Kf8 7.Nh3 d6?? 8.Nxf2.
+
+How the moves were chosen: White's moves follow what masters play (Lichess masters database) where Stockfish agrees. Against 2...Nc6, masters choose 3.Bc4 most often (37%) and it scores better than 3.f4, which runs into 3...exf4 4.Nf3 g5. Against 2...d6, 3.Nf3 is used instead of 3.f4, which Stockfish rates lower. Every White move stays within 60 cp of Stockfish 16's best at depth 18 (`engine_check.py`, all 48 lines pass). A second pass at depth 22 agrees: apart from the documented 8.Nxc7+ in the trap-nd5 line, no White move loses more than 46 cp and no line ends below -26 cp. Claims in the notes, such as 7.h3? Bxf3 8.Qxf3 Nd4 in the 4...Bc5 line and the traps, were checked the same way.
+
+Tests: the course page and the upgrade test now expect 48 Vienna lines. Offline cache is `chessreps-v7`.
+
 ## 1.3.1 (2026-12-23): result card on short screens
 
 Reported on a phone: after a line with mistakes, the result card ran under the bottom bar and its Replay and Next line buttons could not be reached, because the panel under the board did not scroll. The panel now scrolls on every screen size, and when a line ends it scrolls so the card's buttons are in view; scrolling up shows the rest of the card. Test: `regressions.e2e.py result_buttons` taps the buttons by screen position (Playwright's own click scrolls hidden elements into view, which is why the earlier tests missed this) at 360x640, and at 390x844 and 412x700 with the panel text enlarged 1.35 times, for the Learned card and a three-mistake review. With the old styles the test fails ("Next line hidden" at 360x640). Offline cache is now `chessreps-v6` so installed apps pick up the change.
