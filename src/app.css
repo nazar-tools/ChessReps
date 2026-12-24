@@ -186,7 +186,7 @@ textarea { width: 100%; min-height: 140px; background: var(--bg); color: var(--i
 .mat b { margin-left: 4px; }
 .mat .up { color: var(--green-ink); }
 .mat .down { color: var(--red-ink); }
-.t-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 10px 14px 0; }
+.t-panel { flex: 1; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 10px 14px 12px; }
 .prompt { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 650; font-size: 16px; }
 .prompt .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--dim); flex: none; }
 .prompt.you .dot { background: #fff; box-shadow: 0 0 0 3px #ffffff33; }
@@ -300,5 +300,4 @@ textarea { width: 100%; min-height: 140px; background: var(--bg); color: var(--i
   .keys { display: block; margin-top: 12px; font-size: 12.5px; color: var(--dim); }
   .keys kbd { font: 600 11.5px 'Noto Sans', system-ui, sans-serif; background: var(--s2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--mute); }
   .t-acts { justify-content: center; gap: 36px; }
-  .t-panel { overflow-y: auto; }
 }
