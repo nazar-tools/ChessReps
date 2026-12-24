@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.3.1 (2026-12-23): result card on short screens
+
+Reported on a phone: after a line with mistakes, the result card ran under the bottom bar and its Replay and Next line buttons could not be reached, because the panel under the board did not scroll. The panel now scrolls on every screen size, and when a line ends it scrolls so the card's buttons are in view; scrolling up shows the rest of the card. Test: `regressions.e2e.py result_buttons` taps the buttons by screen position (Playwright's own click scrolls hidden elements into view, which is why the earlier tests missed this) at 360x640, and at 390x844 and 412x700 with the panel text enlarged 1.35 times, for the Learned card and a three-mistake review. With the old styles the test fails ("Next line hidden" at 360x640). Offline cache is now `chessreps-v6` so installed apps pick up the change.
+
 ## 1.3.0 (2026-12-09): Revision 1 remediation
 
 Fixes for the ChessReps Revision 1 Defect Remediation Report (static review of the public repository). The review named no commit; every finding was checked against the code on GitHub at 0f6af22 before it was fixed. No training modes, opening content or redesign were added.
