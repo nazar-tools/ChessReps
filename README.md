@@ -1,6 +1,6 @@
 # Lines
 
-A chess opening trainer that runs as a website and installs as an app on phone or desktop: learn lines move by move, then keep them with spaced repetition and a daily run. Ships with a Vienna Game and Gambit course (48 lines in 9 sections). Works offline once installed, no account; progress stays in the browser (Settings, Backup moves it between devices).
+A chess opening trainer that runs as a website and installs as an app on phone or desktop: learn lines move by move, then keep them with spaced repetition and a daily run. Ships with a Vienna Game and Gambit course for White (48 lines in 9 sections) and a Caro-Kann Defence course for Black (18 lines in 6 sections). Works offline once installed, no account; progress stays in the browser (Settings, Backup moves it between devices).
 
 Live site: https://nazar-tools.github.io/ChessReps/
 

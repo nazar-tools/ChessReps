@@ -24,8 +24,8 @@ with sync_playwright() as p:
     for label, viewport in (('phone', PHONE), ('desktop', DESKTOP)):
         ctx, page = open_app(browser, url, viewport, ('white.js', 'black.js'), errors)
         everything = lines(page)
-        vienna = [l for l in everything if l['course'] == 'vienna-gambit']
-        todo = (vienna if full and label == 'phone' else vienna[::5]) + [l for l in everything if l['course'].startswith('fixture-')]
+        real = [l for l in everything if not l['course'].startswith('fixture-')]
+        todo = (real if full and label == 'phone' else real[::5]) + [l for l in everything if l['course'].startswith('fixture-')]
         for i, L in enumerate(todo):
             want = sum(1 for x in L['plies'] if x['color'] == L['side'])
             start(page, L['key'], 'learn')
@@ -48,7 +48,7 @@ with sync_playwright() as p:
             played[(label, L['key'])] = want
 
         # Drill: lines in a row, each from move 1, for a White and a Black course.
-        for course, n in (('vienna-gambit', 6), ('fixture-black', 4)):
+        for course, n in (('vienna-gambit', 6), ('caro-kann', 4), ('fixture-black', 4)):
             page.evaluate("""(c) => { const A = window.LinesApp; const course = A.COURSES.find(x => x.id === c);
                 A.startSession([{ line: course.lines.find(l => A.state().progress[l.key]), kind: 'drill' }], 'Drill'); }""", course)
             for _ in range(n):
